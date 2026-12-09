@@ -1,0 +1,8 @@
+# MARK-3 Phase 1 Dependencies
+# Core
+openai>=1.30.0          # Primary AI provider (OpenAI GPT)
+python-dotenv>=1.0.0    # .env file loading for secure API key management
+psutil>=5.9.0           # System information tool (CPU / memory)
+
+# Testing
+pytest>=8.0.0
