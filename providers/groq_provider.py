@@ -27,7 +27,7 @@ class GroqProvider(BaseProvider):
     def __init__(
         self,
         api_key: str,
-        model: str = "llama-3.3-70b-versatile",
+        model: str = "openai/gpt-oss-120b",
         base_url: Optional[str] = None,
     ) -> None:
         if not api_key:
@@ -45,7 +45,7 @@ class GroqProvider(BaseProvider):
 
         self.model = model
         self._client = OpenAI(
-            api_key=api_key, base_url=base_url or GROQ_BASE_URL
+            api_key=api_key, base_url=base_url or GROQ_BASE_URL, max_retries=0
         )
         logger.info("GroqProvider initialized (model=%s)", model)
 

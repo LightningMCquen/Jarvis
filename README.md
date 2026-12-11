@@ -11,9 +11,11 @@ returns a reliable response via a command-line interface.
 - **Internal intent classification** — a weighted pattern-scoring algorithm
   (no user involvement) covering five intents:
   `TASK`, `CODING`, `INFORMATION`, `RESEARCH`, `FUNCTION_CALLING`.
-- **Provider-independent AI layer** — OpenAI GPT integrated via API key,
-  behind a `BaseProvider` abstraction so Grok, NVIDIA, or other compatible
-  models can be added later without touching the core.
+- **Provider-independent AI layer** — OpenAI, Groq, and Gemini providers
+  behind a shared `BaseProvider` abstraction.
+- **Selective Groq → Gemini summaries** — generate answers with Groq, then
+  have Gemini summarize research/person questions and long queries or answers.
+  Short general questions stay with Groq.
 - **Central orchestrator** — every module communicates through the
   Orchestrator; nothing operates independently.
 - **Safe function-calling system** — a predefined tool registry with
@@ -78,9 +80,10 @@ pip install -r requirements.txt
 
 # Configure environment (copy the template and fill in your API key)
 cp .env.example .env
-#   -> set MARK3_PROVIDER=openai
-#   -> set OPENAI_API_KEY=sk-...
-#   -> set MARK3_MODEL=gpt-4o-mini (default)
+#   -> set MARK3_PROVIDER=groq
+#   -> set GROQ_API_KEY=...
+#   -> set GEMINI_API_KEY=... (for Gemini summaries)
+#   -> set MARK3_GEMINI_SUMMARY=true
 ```
 
 All configuration is read from environment variables (a `.env` file works if
@@ -92,13 +95,41 @@ All configuration is read from environment variables (a `.env` file works if
 | `OPENAI_API_KEY` | — | OpenAI API key (required when provider is `openai`) |
 | `MARK3_MODEL` | `gpt-4o-mini` | OpenAI model name |
 | `GROQ_API_KEY` | — | Groq API key (required when provider is `groq`) |
-| `MARK3_GROQ_MODEL` | `llama-3.3-70b-versatile` | Groq model name |
+| `MARK3_GROQ_MODEL` | `openai/gpt-oss-120b` | Groq model name |
+| `GEMINI_API_KEY` | — | Gemini API key (required for Gemini provider or summaries) |
+| `MARK3_GEMINI_MODEL` | `gemini-3.5-flash-lite` | Gemini model name |
+| `MARK3_GEMINI_SUMMARY` | `false` | Summarize Groq's completed answer with Gemini; requires `MARK3_PROVIDER=groq` |
+| `ARENA_API_KEY` | — | Optional Arena API key; when set, coding requests use Arena |
+| `MARK3_ARENA_MODEL` | `coding-router-preview` | Arena model/router for coding requests |
 | `MARK3_TEMPERATURE` | `0.5` | Default generation temperature |
 | `MARK3_MAX_TOKENS` | `2048` | Max tokens per response |
 | `MARK3_CLASSIFIER_THRESHOLD` | `0.35` | Confidence threshold for the AI classifier fallback |
 | `MARK3_MAX_TOOL_ITERATIONS` | `5` | Max AI↔tool iterations per request |
 | `MARK3_AI_CLASSIFIER` | `false` | Enable AI-assisted intent classification fallback |
 | `MARK3_LOG_LEVEL` | `INFO` | Log level |
+| `MARK3_STT_LANGUAGE` | `auto` | Speech language: `auto`, `english`, `hindi`, or `hinglish` |
+| `MARK3_TTS_VOICE` | system default | Optional installed macOS voice for English speech |
+| `MARK3_TTS_HINDI_VOICE` | auto-detected | Optional installed macOS Hindi voice |
+| `MARK3_TTS_RATE` | system default | Optional speech speed in words per minute |
+
+When Gemini summaries are enabled, Gemini is used for research requests,
+person-focused questions, queries of at least 40 words, or Groq answers of at
+least 150 words. The summary keeps the source's important details without a
+fixed sentence or word limit; shorter general answers are returned directly
+from Groq.
+
+When `ARENA_API_KEY` is configured, coding requests use Arena's OpenAI-compatible
+API and `coding-router-preview`; other requests continue using `MARK3_PROVIDER`.
+If no Arena key is configured, coding requests use the primary provider. Arena
+API requests may incur charges and prompts are sent to Arena and its routed
+model providers; do not include passwords, API keys, or other sensitive code.
+See the [Arena API documentation](https://platform.arena.ai/docs/api).
+
+When the primary provider fails, MARK-3 switches to its configured backup
+provider (Gemini when available, or Groq when Gemini is primary). In coding
+requests, Arena is tried first, then the primary and backup providers. Provider
+SDK retries are disabled so failover is immediate; rerun the request if every
+configured provider is unavailable.
 
 **No API key?** The `mock` provider runs fully offline and exercises
 the full pipeline (including tool calls), so you can try everything without
@@ -107,15 +138,24 @@ an API key.
 ## Running
 
 ```bash
-# Interactive REPL (uses .env config)
+# Start voice mode (wake-word activated by default; uses .env config)
 python main.py
 
-# Single command
+# Choose Hinglish recognition and a faster speech rate
+python main.py --stt-language hinglish --tts-rate 180
+
+# Start the typed REPL instead
+python main.py --text
+
+# Process a single typed command
 python main.py "Calculate 45 * 12 + 7"
 
 # Use a specific provider
 python main.py "Explain recursion" --provider groq
 python main.py "What time is it?" --provider openai
+
+# Groq answers; Gemini summarizes qualifying research/person/long responses
+python main.py "Explain recursion"
 
 # Force offline demo mode
 python main.py "What time is it?" --provider mock
@@ -128,6 +168,26 @@ python main.py "Explain recursion" --model gpt-4o
 ```
 
 REPL commands: `/help`, `/clear` (reset session context), `/exit`.
+
+During voice mode, start speaking while MARK-3 is talking to interrupt it.
+MARK-3 will capture and answer that utterance before returning to normal
+listening. Press Enter to stop playback without sending a spoken request.
+Headphones can help prevent MARK-3's speaker output from triggering the
+microphone.
+
+Voice recognition supports English, Hindi, and Hinglish. Set
+`MARK3_STT_LANGUAGE` or use `--stt-language` to select a mode; `auto` tries
+Indian English and Hindi locales, then US English. Adaptive voice-activity
+detection filters quiet background sound and respects pauses, but it is not
+studio-grade noise cancellation. Google Web Speech performs transcription
+online, so microphone audio is sent to Google's recognition service.
+
+Speech output uses the installed macOS voices. Hindi-script responses use an
+installed Hindi voice automatically when one is available; configure
+`MARK3_TTS_HINDI_VOICE` or `--tts-hindi-voice` to choose another. Set a voice
+speed with `MARK3_TTS_RATE` or `--tts-rate`. The `TextToSpeech.speak_async()`
+API plays long responses in the background and returns a task that can be
+waited on or stopped.
 
 ### Example session
 

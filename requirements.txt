@@ -1,8 +1,14 @@
 # MARK-3 Phase 1 Dependencies
 # Core
 openai>=1.30.0          # Primary AI provider (OpenAI GPT)
+google-genai>=1.0.0     # Google Gemini provider
 python-dotenv>=1.0.0    # .env file loading for secure API key management
 psutil>=5.9.0           # System information tool (CPU / memory)
+
+# Voice Interface
+sounddevice>=0.4.6      # Microphone audio capture
+numpy>=1.26.0           # Audio buffer processing
+SpeechRecognition>=3.10.0  # Speech-to-text transcription
 
 # Testing
 pytest>=8.0.0

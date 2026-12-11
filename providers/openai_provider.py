@@ -27,11 +27,13 @@ class OpenAIProvider(BaseProvider):
         api_key: str,
         model: str = "gpt-4o-mini",
         base_url: Optional[str] = None,
+        provider_label: str = "OpenAI",
+        api_key_env_var: str = "OPENAI_API_KEY",
     ) -> None:
         if not api_key:
             raise ProviderError(
-                "OpenAI API key is missing. Set OPENAI_API_KEY in your "
-                "environment or .env file."
+                f"{provider_label} API key is missing. Set {api_key_env_var} "
+                "in your environment or .env file."
             )
         try:
             from openai import OpenAI
@@ -42,8 +44,9 @@ class OpenAIProvider(BaseProvider):
             ) from exc
 
         self.model = model
-        self._client = OpenAI(api_key=api_key, base_url=base_url)
-        logger.info("OpenAIProvider initialized (model=%s)", model)
+        self.provider_label = provider_label
+        self._client = OpenAI(api_key=api_key, base_url=base_url, max_retries=0)
+        logger.info("%s provider initialized (model=%s)", provider_label, model)
 
     def is_available(self) -> bool:
         return True
@@ -70,7 +73,7 @@ class OpenAIProvider(BaseProvider):
         try:
             completion = self._client.chat.completions.create(**kwargs)
         except Exception as exc:
-            raise ProviderError(f"OpenAI API call failed: {exc}") from exc
+            raise ProviderError(f"{self.provider_label} API call failed: {exc}") from exc
 
         message = completion.choices[0].message
         tool_calls: list[ToolCall] = []

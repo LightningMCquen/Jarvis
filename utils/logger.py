@@ -16,17 +16,21 @@ _DATEFMT = "%H:%M:%S"
 
 
 def setup_logging(level: str = "INFO") -> None:
-    """Configure root logging once."""
+    """Configure root logging and update its level."""
     global _CONFIGURED
-    if _CONFIGURED:
-        return
-    logging.basicConfig(
-        level=getattr(logging, level.upper(), logging.INFO),
-        format=_FORMAT,
-        datefmt=_DATEFMT,
-        stream=sys.stdout,
-    )
-    _CONFIGURED = True
+    numeric_level = getattr(logging, level.upper(), logging.INFO)
+    if not _CONFIGURED:
+        logging.basicConfig(
+            level=numeric_level,
+            format=_FORMAT,
+            datefmt=_DATEFMT,
+            stream=sys.stdout,
+        )
+        _CONFIGURED = True
+    else:
+        logging.getLogger().setLevel(numeric_level)
+    for logger_name in ("httpx", "httpx2", "httpcore", "openai", "google_genai"):
+        logging.getLogger(logger_name).setLevel(logging.WARNING)
 
 
 def get_logger(name: str) -> logging.Logger:
